@@ -1,0 +1,620 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ludo</title>
+<meta name="claude:search" content="A classic Ludo board game in the browser for two to four players, each a person or a computer. Roll a 3D die, bring pawns out with a six, race them around the cross-shaped board, capture rivals and get all four pawns home first. A bright four-colour board in a wooden frame with a players panel and game log.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='50' height='50' fill='%23e53935'/><rect x='50' width='50' height='50' fill='%232e9e4f'/><rect y='50' width='50' height='50' fill='%231e6fd9'/><rect x='50' y='50' width='50' height='50' fill='%23f2b705'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    color-scheme: light;
+    --b: min(92vw, 86vh, 720px); --cell: calc(var(--b) / 15);
+    --ink: #22201c; --muted: #6b645a; --cream: #fbf6ea; --gold: #f4b63f; --accent: #e53935;
+    --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.012 0.42' numOctaves='3' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 0.25 0 0 0 0 0.13 0 0 0 0 0.04 0 0 0 0.5 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; min-height: 100vh; color: var(--ink); font: 15px/1.45 Inter, system-ui, sans-serif; overflow-x: clip;
+    background: radial-gradient(ellipse at 40% 15%, rgba(255,210,150,.18), transparent 60%), var(--grain), linear-gradient(#4a2f1b, #2c1b10); }
+  button { font: 600 15px Inter, sans-serif; cursor: pointer; border-radius: 10px; border: 0; min-height: 44px; padding: 10px 16px; }
+  button:focus-visible, select:focus-visible, input:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .btn-main { background: var(--accent); color: #fff; box-shadow: 0 3px 0 #9f1f1c; }
+  .btn-main:active { transform: translateY(2px); box-shadow: 0 1px 0 #9f1f1c; }
+  .btn-alt { background: #fff; color: var(--ink); box-shadow: inset 0 0 0 2px #ddd3bf, 0 2px 0 #c2b79f; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <linearGradient id="shine" x1="0" x2="1" y1="0" y2=".3">
+    <stop offset="0" stop-color="#fff" stop-opacity=".7"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".3"/></linearGradient>
+</defs></svg>
+<div id="fx"></div>
+
+<style>
+  .wrap { display: flex; flex-wrap: wrap; gap: 24px; justify-content: center; align-items: flex-start; padding: 22px 10px 40px; }
+  .frame { padding: calc(var(--cell) * .45); border-radius: 18px;
+    background: var(--grain), linear-gradient(135deg, #8a5a33, #5e3a1e 50%, #7a4c28);
+    box-shadow: 0 30px 60px rgba(0,0,0,.55), inset 0 2px 1px rgba(255,220,170,.3), inset 0 -3px 6px rgba(0,0,0,.5); }
+  .board { width: var(--b); height: var(--b); position: relative; background: #fff; border-radius: 8px; overflow: hidden;
+    box-shadow: 0 0 0 3px #3a2412; user-select: none; -webkit-user-select: none; }
+  .cells { position: absolute; inset: 0; display: grid; grid-template: repeat(15, 1fr) / repeat(15, 1fr); }
+  .c { border: 1px solid #c9c2b4; background: #fff; display: flex; align-items: center; justify-content: center; }
+  .c svg { width: 72%; height: 72%; }
+  .yard { position: relative; background: var(--pc); box-shadow: inset 0 0 0 3px rgba(0,0,0,.12); transition: filter .3s; }
+  .yard.off { filter: grayscale(.85) brightness(1.15); }
+  .yard .yin { position: absolute; inset: 16.67%; background: #fff; border-radius: 14%; box-shadow: inset 0 3px 8px rgba(0,0,0,.18); }
+  .yard .spot { position: absolute; width: 18%; aspect-ratio: 1; border-radius: 50%; transform: translate(-50%, -50%);
+    background: var(--pc); box-shadow: inset 0 3px 5px rgba(0,0,0,.3), 0 1px 0 rgba(255,255,255,.8); }
+  .yard .lbl { position: absolute; left: 0; right: 0; text-align: center; font: calc(var(--cell) * .42)/1 'Lilita One', sans-serif;
+    color: #fff; text-shadow: 0 2px 0 rgba(0,0,0,.25); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 6%; }
+  .yard.top .lbl { top: 4.5%; } .yard.bottom .lbl { bottom: 4.5%; }
+  .yard.now { animation: glow 1.2s ease-in-out infinite; z-index: 1; }
+  @keyframes glow { 50% { box-shadow: inset 0 0 0 calc(var(--cell) * .18) rgba(255,255,255,.75); } }
+  .center { position: relative; }
+  .center svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .layer { position: absolute; inset: 0; pointer-events: none; }
+
+  .tk { position: absolute; width: calc(var(--cell) * .8); height: calc(var(--cell) * 1); transform: translate(-50%, -72%);
+    transition: left .14s ease-out, top .14s ease-out, width .2s, height .2s; pointer-events: none; }
+  .tk.fly { transition: left .7s cubic-bezier(.3,.7,.3,1), top .7s cubic-bezier(.3,.7,.3,1); }
+  .tk svg { width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 3px 2px rgba(0,0,0,.4)); }
+  .tk.can { pointer-events: auto; cursor: pointer; }
+  .tk.can::before { content: ""; position: absolute; left: 50%; bottom: -12%; width: 120%; height: 46%; transform: translateX(-50%);
+    border-radius: 50%; border: 3px solid #fff; box-shadow: 0 0 10px 2px var(--pc); animation: ring .8s ease-in-out infinite; }
+  .tk.can svg { animation: bounce .8s ease-in-out infinite; }
+  @keyframes ring { 50% { transform: translateX(-50%) scale(1.18); opacity: .6; } }
+  @keyframes bounce { 50% { transform: translateY(-10%); } }
+
+  #die { position: absolute; --d: calc(var(--cell) * 1.02); width: var(--d); height: var(--d); transform: translate(-50%, -50%);
+    perspective: 600px; transition: left .45s cubic-bezier(.3,.7,.3,1), top .45s cubic-bezier(.3,.7,.3,1); z-index: 50; pointer-events: auto; border-radius: 16%; }
+  #die.ready { cursor: pointer; animation: dieglow 1s ease-in-out infinite; }
+  @keyframes dieglow { 50% { box-shadow: 0 0 0 6px rgba(255,255,255,.85), 0 0 22px 6px rgba(255,255,255,.7); } }
+  #die.drop .wob { animation: drop .8s cubic-bezier(.3,.7,.4,1); }
+  @keyframes drop { 0% { transform: translateY(-80%) scale(1.15); } 55% { transform: translateY(8%); } 75% { transform: translateY(-8%); } }
+  .wob { width: 100%; height: 100%; }
+  .cube { width: 100%; height: 100%; position: relative; transform-style: preserve-3d;
+    transform: rotateX(-16deg) rotateY(18deg) rotateX(var(--ax)) rotateY(var(--ay)); }
+  .cube.tumble { animation: tumble .8s cubic-bezier(.2,.65,.3,1); }
+  @keyframes tumble { from { transform: rotateX(-16deg) rotateY(18deg) rotateX(var(--fx)) rotateY(var(--fy)); } }
+  .face { position: absolute; inset: 0; background: linear-gradient(145deg, #fff, #e8e8e8); border-radius: 16%; backface-visibility: hidden;
+    display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); padding: 13%; box-shadow: inset 0 0 0 1px #cfcfcf; }
+  .face i { width: 74%; height: 74%; border-radius: 50%; margin: auto; }
+  .face i.on { background: radial-gradient(circle at 35% 35%, #5a5a5a, #101010); }
+  .f1 i.on { background: radial-gradient(circle at 35% 35%, #ff8a80, #c62828); width: 95%; height: 95%; }
+  .f1 { transform: translateZ(calc(var(--d) / 2)); } .f6 { transform: rotateY(180deg) translateZ(calc(var(--d) / 2)); }
+  .f2 { transform: rotateY(90deg) translateZ(calc(var(--d) / 2)); } .f5 { transform: rotateY(-90deg) translateZ(calc(var(--d) / 2)); }
+  .f3 { transform: rotateX(90deg) translateZ(calc(var(--d) / 2)); } .f4 { transform: rotateX(-90deg) translateZ(calc(var(--d) / 2)); }
+
+  .burst { position: absolute; width: calc(var(--cell) * 2.4); height: calc(var(--cell) * 2.4); transform: translate(-50%, -50%) scale(.2);
+    border-radius: 50%; border: 4px solid var(--pc); animation: burst .6s ease-out forwards; pointer-events: none; z-index: 60; }
+  @keyframes burst { to { transform: translate(-50%, -50%) scale(1); opacity: 0; } }
+  .float { position: absolute; transform: translate(-50%, -50%); font: calc(var(--cell) * .55) 'Lilita One', sans-serif; color: #fff; white-space: nowrap;
+    -webkit-text-stroke: 1.5px var(--pc); paint-order: stroke fill; text-shadow: 0 3px 0 rgba(0,0,0,.3); animation: rise 1.4s ease-out forwards; pointer-events: none; z-index: 70; }
+  @keyframes rise { 0% { opacity: 0; transform: translate(-50%, -20%) scale(.5); } 15% { opacity: 1; transform: translate(-50%, -70%) scale(1.2); }
+    100% { opacity: 0; transform: translate(-50%, -220%) scale(1); } }
+</style>
+
+<div class="wrap">
+  <div class="frame"><div class="board" id="board"><div class="cells" id="cells"></div><div class="layer" id="layer"></div></div></div>
+
+  <style>
+    .side { width: min(92vw, 330px); display: flex; flex-direction: column; gap: 14px; }
+    .panel { background: var(--cream); border-radius: 14px; padding: 16px; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+    .logo { margin: 0; font: 44px/1 'Lilita One', sans-serif; display: flex; gap: 2px; }
+    .logo span:nth-child(1) { color: #e53935; } .logo span:nth-child(2) { color: #2e9e4f; } .logo span:nth-child(3) { color: #e0a800; } .logo span:nth-child(4) { color: #1e6fd9; }
+    .status { margin: 12px 0; padding: 12px 14px; border-radius: 10px; font-weight: 600; background: #fff; border-left: 8px solid var(--pc, #ccc); min-height: 48px; }
+    .panel h2 { margin: 0 0 10px; font: 22px/1.1 'Lilita One', sans-serif; color: #3a2412; }
+    .pl { display: grid; grid-template-columns: 34px 1fr auto; gap: 4px 10px; align-items: center; padding: 8px 10px; border-radius: 10px; border: 2px solid transparent; }
+    .pl + .pl { margin-top: 6px; }
+    .pl.now { border-color: var(--pc); background: #fff; }
+    .pl svg { width: 30px; height: 38px; }
+    .who { font-weight: 700; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; } .who small { font-weight: 500; color: var(--muted); }
+    .rename { min-height: 28px; padding: 3px 8px; font-size: 12px; background: #fff; color: #3a2412; box-shadow: inset 0 0 0 1px #d6ccb6; border-radius: 7px; }
+    .pips { display: flex; gap: 4px; } .pips i { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--pc); }
+    .pips i.home { background: var(--pc); }
+    .rank { font: 18px 'Lilita One', sans-serif; color: #3a2412; }
+    .log { max-height: 220px; overflow-y: auto; font-size: 13px; display: flex; flex-direction: column; gap: 4px; }
+    .log div { padding: 4px 8px; border-radius: 6px; background: #fff; }
+    .log div:first-child { background: #fff3c8; font-weight: 600; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; } .row button { flex: 1 1 40%; font-size: 14px; padding: 10px 6px; white-space: nowrap; }
+    .hint { font-size: 13px; color: var(--muted); margin: 8px 0 0; }
+  </style>
+  <div class="side">
+    <div class="panel">
+      <h1 class="logo"><span>L</span><span>u</span><span>d</span><span>o</span></h1>
+      <div class="status" id="status">Set up a game to start.</div>
+      <button class="btn-main" id="rollBtn" style="width:100%">Roll the dice</button>
+      <p class="hint">Click the dice or press Space to roll. Roll a 6 to bring a pawn out.</p>
+    </div>
+    <div class="panel"><h2>Players</h2><div id="players"></div></div>
+    <div class="panel"><h2>Game log</h2><div class="log" id="log"></div></div>
+    <div class="row">
+      <button class="btn-alt" id="newBtn">New game</button><button class="btn-alt" id="endBtn">End game</button>
+      <button class="btn-alt" id="fastBtn">Fast mode</button><button class="btn-alt" id="soundBtn">Sound: on</button>
+    </div>
+  </div>
+</div>
+
+<style>
+  .modal { position: fixed; inset: 0; background: rgba(20, 10, 4, .7); display: none; align-items: center; justify-content: center; z-index: 80; padding: 16px; }
+  .modal.show { display: flex; }
+  .box { background: var(--cream); border-radius: 16px; width: min(430px, 100%); max-height: 92vh; overflow-y: auto; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+  .box .hd { padding: 16px 18px; color: #fff; font: 28px/1.1 'Lilita One', sans-serif; background: var(--hc, #3a2412); border-radius: 16px 16px 0 0; text-align: center; }
+  .box .hd small { display: block; font: 600 13px Inter, sans-serif; opacity: .9; margin-top: 4px; }
+  .box .bd { padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; }
+  .setrow { display: grid; grid-template-columns: 30px 1fr 128px; gap: 8px; align-items: center; }
+  .setrow svg { width: 28px; height: 34px; }
+  .box input, .box select { font: 16px Inter, sans-serif; padding: 10px; border-radius: 8px; border: 2px solid #d9cdb2; background: #fff; min-height: 44px; width: 100%; }
+  .cpuname { padding: 10px; border-radius: 8px; background: #efe8d6; font-weight: 600; color: #55504a; }
+  .cpuname small { font-weight: 500; color: var(--muted); }
+  .note { font-size: 13px; color: var(--muted); margin: 0; }
+  .ranks div { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; background: #fff; border-radius: 10px; margin-top: 6px; font-weight: 600; }
+  .ranks div:first-child { background: #fff3c8; }
+</style>
+<div class="modal" id="modal"><div class="box" id="modalBox"></div></div>
+
+<script>
+{
+// ================= BOARD GEOMETRY =================
+const COLORS = {
+  red:    { c: '#e53935', start: 0,  name: 'Red' },
+  green:  { c: '#2e9e4f', start: 13, name: 'Green' },
+  yellow: { c: '#f2b705', start: 26, name: 'Yellow' },
+  blue:   { c: '#1e6fd9', start: 39, name: 'Blue' },
+};
+const SEATS = { 2: ['red', 'yellow'], 3: ['red', 'green', 'yellow'], 4: ['red', 'green', 'yellow', 'blue'] };
+const YARD = { red: [0, 0], green: [0, 9], yellow: [9, 9], blue: [9, 0] };
+const SPOTS = [[2, 2], [2, 4], [4, 2], [4, 4]];
+const HOMECOL = { red: (k) => [7, 1 + k], green: (k) => [1 + k, 7], yellow: (k) => [7, 13 - k], blue: (k) => [13 - k, 7] };
+const HOMEPT = { red: [7.5, 6.55], green: [6.55, 7.5], yellow: [7.5, 8.45], blue: [8.45, 7.5] };
+const ARROW_DEG = { red: 0, green: 90, yellow: 180, blue: 270 };
+const SAFE = new Set([0, 8, 13, 21, 26, 34, 39, 47]);
+const HOME = 56, LAST_TRACK = 50;
+
+// The 52 squares of the main track, clockwise from Red's start square.
+const TRACK = [];
+for (let c = 1; c <= 5; c++) TRACK.push([6, c]);
+for (let r = 5; r >= 0; r--) TRACK.push([r, 6]);
+TRACK.push([0, 7]);
+for (let r = 0; r <= 5; r++) TRACK.push([r, 8]);
+for (let c = 9; c <= 14; c++) TRACK.push([6, c]);
+TRACK.push([7, 14]);
+for (let c = 14; c >= 9; c--) TRACK.push([8, c]);
+for (let r = 9; r <= 14; r++) TRACK.push([r, 8]);
+TRACK.push([14, 7]);
+for (let r = 14; r >= 9; r--) TRACK.push([r, 6]);
+for (let c = 5; c >= 0; c--) TRACK.push([8, c]);
+TRACK.push([7, 0]);
+TRACK.push([6, 0]);
+
+const trackIdx = (color, prog) => (COLORS[color].start + prog) % 52;
+function pointOf(color, prog, ti) {
+  if (prog < 0) { const [yr, yc] = YARD[color], [sr, sc] = SPOTS[ti]; return [yr + sr, yc + sc]; }
+  if (prog <= LAST_TRACK) { const [r, c] = TRACK[trackIdx(color, prog)]; return [r + 0.5, c + 0.5]; }
+  if (prog < HOME) { const [r, c] = HOMECOL[color](prog - 51); return [r + 0.5, c + 0.5]; }
+  return HOMEPT[color];
+}
+
+// ================= STATE & HELPERS =================
+let SPEED = 1, soundOn = true, audio = null, S = null;
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const sleep = (ms) => new Promise((res, rej) => { const g = S.gen; setTimeout(() => (g === S.gen ? res() : rej('stale')), ms * SPEED); });
+const run = (fn) => Promise.resolve().then(fn).catch((e) => { if (e !== 'stale') console.error(e); });
+const curP = () => S.players[S.cur];
+const playing = () => S.players.filter((p) => !p.finished);
+function log(m) { S.log.unshift(m); if (S.log.length > 60) S.log.pop(); }
+
+const PAWN = '<circle cx="20" cy="11" r="8"/><path d="M13.5 24 Q15 33 9 40 H31 Q25 33 26.5 24Z"/><ellipse cx="20" cy="22.5" rx="9.5" ry="3.2"/><rect x="6" y="39" width="28" height="6.5" rx="3"/>';
+const pawnSVG = (color) => `<svg viewBox="0 0 40 50" aria-hidden="true"><ellipse cx="20" cy="47" rx="13" ry="2.8" fill="rgba(0,0,0,.35)"/>` +
+  `<g fill="${COLORS[color].c}" stroke="rgba(0,0,0,.5)" stroke-width="1.2">${PAWN}</g><g fill="url(#shine)">${PAWN}</g></svg>`;
+
+// ================= SOUND =================
+function ensureAudio() {
+  try { if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)(); if (audio.state === 'suspended') audio.resume(); } catch (e) { audio = null; }
+}
+function tone(freq, dur, type = 'sine', vol = 0.15, delay = 0) {
+  if (!soundOn || !audio || audio.state !== 'running' || SPEED === 0) return;
+  try {
+    const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + delay;
+    o.type = type; o.frequency.value = freq; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g).connect(audio.destination); o.start(t); o.stop(t + dur);
+  } catch (e) {}
+}
+function rattle() { for (let k = 0; k < 6; k++) tone(300 + Math.random() * 500, 0.04, 'square', 0.05, k * 0.09); }
+const tick = () => tone(880, 0.05, 'triangle', 0.12);
+const thud = () => { tone(140, 0.3, 'sawtooth', 0.2); tone(90, 0.4, 'sine', 0.25, 0.05); };
+const chime = () => [523, 659, 784, 1047].forEach((f, k) => tone(f, 0.25, 'triangle', 0.12, k * 0.09));
+
+// ================= BOARD DRAWING =================
+const STAR = '<svg viewBox="0 0 24 24"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z" fill="none" stroke="#9b9384" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+const ARROW = (deg) => `<svg viewBox="0 0 24 24" style="transform:rotate(${deg}deg)"><path d="M4 12h13M12 6l6 6-6 6" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+
+function drawBoard() {
+  let html = '';
+  for (const color of Object.keys(COLORS)) {
+    const [yr, yc] = YARD[color], active = S.players.some((p) => p.color === color);
+    const owner = S.players.find((p) => p.color === color);
+    html += `<div class="yard ${yr === 0 ? 'top' : 'bottom'} ${active ? '' : 'off'}" data-color="${color}" style="--pc:${COLORS[color].c};grid-area:${yr + 1}/${yc + 1}/${yr + 7}/${yc + 7}">
+      <div class="yin"></div>${SPOTS.map(([r, c]) => `<div class="spot" style="top:${r / 6 * 100}%;left:${c / 6 * 100}%"></div>`).join('')}
+      <div class="lbl">${owner ? esc(owner.name) : ''}</div></div>`;
+  }
+  html += `<div class="center" style="grid-area:7/7/10/10"><svg viewBox="0 0 3 3" preserveAspectRatio="none">
+    <polygon points="0,0 1.5,1.5 0,3" fill="${COLORS.red.c}"/><polygon points="0,0 3,0 1.5,1.5" fill="${COLORS.green.c}"/>
+    <polygon points="3,0 3,3 1.5,1.5" fill="${COLORS.yellow.c}"/><polygon points="0,3 3,3 1.5,1.5" fill="${COLORS.blue.c}"/>
+    <path d="M0,0 L3,3 M3,0 L0,3" stroke="rgba(0,0,0,.18)" stroke-width=".03"/></svg></div>`;
+  TRACK.forEach(([r, c], i) => {
+    const startOf = Object.keys(COLORS).find((k) => COLORS[k].start === i);
+    const bg = startOf ? `background:${COLORS[startOf].c}` : '';
+    const inner = startOf ? ARROW(ARROW_DEG[startOf]) : SAFE.has(i) ? STAR : '';
+    html += `<div class="c" style="grid-area:${r + 1}/${c + 1};${bg}">${inner}</div>`;
+  });
+  for (const color of Object.keys(COLORS)) for (let k = 0; k < 5; k++) {
+    const [r, c] = HOMECOL[color](k);
+    html += `<div class="c" style="grid-area:${r + 1}/${c + 1};background:${COLORS[color].c}"></div>`;
+  }
+  $('cells').innerHTML = html;
+
+  const layer = $('layer');
+  layer.innerHTML = `<div id="die"><div class="wob"><div class="cube" id="cube">${[1, 2, 3, 4, 5, 6].map(faceHTML).join('')}</div></div></div>`;
+  for (const p of S.players) p.tokens.forEach((_, ti) => {
+    const el = document.createElement('div');
+    el.className = 'tk'; el.dataset.pid = p.id; el.dataset.ti = ti; el.style.setProperty('--pc', COLORS[p.color].c);
+    el.innerHTML = pawnSVG(p.color);
+    el.setAttribute('aria-label', `${p.name}'s pawn ${ti + 1}`);
+    layer.appendChild(el);
+  });
+  $('die').onclick = () => { ensureAudio(); humanRoll(); };
+  layoutTokens();
+  setDie(S.dice, false);
+  placeDie();
+}
+
+const pips = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+const ROT = { 1: [0, 0], 2: [0, -90], 3: [-90, 0], 4: [90, 0], 5: [0, 90], 6: [0, 180] };
+function faceHTML(v) { return `<div class="face f${v}">${[...Array(9)].map((_, k) => `<i class="${pips[v].includes(k) ? 'on' : ''}"></i>`).join('')}</div>`; }
+function setDie(v, animate) {
+  const cube = $('cube'), die = $('die');
+  if (!cube) return;
+  const [ax, ay] = ROT[v];
+  cube.style.cssText = `--ax:${ax}deg;--ay:${ay}deg;--fx:${ax + 720}deg;--fy:${ay + 540}deg`;
+  if (animate && SPEED > 0) {
+    cube.classList.remove('tumble'); die.classList.remove('drop'); void cube.offsetWidth;
+    cube.classList.add('tumble'); die.classList.add('drop');
+  }
+}
+function placeDie() {
+  const die = $('die'); if (!die) return;
+  const [yr, yc] = YARD[curP().color];
+  die.style.left = (yc + 3) / 15 * 100 + '%'; die.style.top = (yr + 3) / 15 * 100 + '%';
+  die.classList.toggle('ready', S.phase === 'roll' && curP().human && !S.busy);
+  die.setAttribute('role', 'button'); die.setAttribute('aria-label', 'Roll the dice');
+}
+
+// Places every pawn; pawns sharing a square shrink and spread out.
+function layoutTokens() {
+  const groups = {};
+  for (const p of S.players) p.tokens.forEach((prog, ti) => {
+    const [y, x] = pointOf(p.color, prog, ti), key = prog < 0 ? `y${p.id}${ti}` : `${y.toFixed(2)},${x.toFixed(2)}`;
+    (groups[key] = groups[key] || []).push({ p, ti, y, x });
+  });
+  const OFF = { 1: [[0, 0]], 2: [[0, -0.2], [0, 0.2]], 3: [[-0.12, -0.2], [-0.12, 0.2], [0.16, 0]], 4: [[-0.15, -0.2], [-0.15, 0.2], [0.17, -0.2], [0.17, 0.2]] };
+  for (const g of Object.values(groups)) {
+    const n = Math.min(g.length, 4), offs = OFF[n] || OFF[4];
+    g.forEach((t, k) => {
+      const el = document.querySelector(`.tk[data-pid="${t.p.id}"][data-ti="${t.ti}"]`); if (!el) return;
+      const [dy, dx] = offs[k % offs.length], small = g.length > 1;
+      el.style.left = (t.x + dx) / 15 * 100 + '%'; el.style.top = (t.y + dy) / 15 * 100 + '%';
+      el.style.zIndex = Math.round((t.y + dy) * 10) + 10;
+      el.style.width = small ? 'calc(var(--cell) * .58)' : ''; el.style.height = small ? 'calc(var(--cell) * .72)' : '';
+      el.classList.toggle('can', S.phase === 'pick' && curP() === t.p && S.movable.includes(t.ti));
+    });
+  }
+}
+
+function fxAt(y, x, text, color, burst) {
+  if (SPEED === 0) return;
+  const layer = $('layer'), pc = COLORS[color].c;
+  if (burst) { const b = document.createElement('div'); b.className = 'burst'; b.style.cssText = `left:${x / 15 * 100}%;top:${y / 15 * 100}%;--pc:${pc}`; layer.appendChild(b); setTimeout(() => b.remove(), 700); }
+  if (text) { const f = document.createElement('div'); f.className = 'float'; f.textContent = text; f.style.cssText = `left:${x / 15 * 100}%;top:${y / 15 * 100}%;--pc:${pc}`; layer.appendChild(f); setTimeout(() => f.remove(), 1500); }
+}
+
+// ================= PANEL =================
+function renderPanel() {
+  const p = curP();
+  let status;
+  if (S.phase === 'over') status = 'Game over!';
+  else if (!p.human) status = `${p.name} is playing…`;
+  else if (S.phase === 'roll') status = `${p.name}, roll the dice!`;
+  else if (S.phase === 'pick') status = `${p.name}, you rolled ${S.dice}. Tap a glowing pawn to move it.`;
+  else status = `${p.name} rolled ${S.dice}.`;
+  $('status').textContent = status;
+  $('status').style.setProperty('--pc', S.phase === 'over' ? '#ccc' : COLORS[p.color].c);
+  $('rollBtn').disabled = !(S.phase === 'roll' && p.human && !S.busy);
+  $('players').innerHTML = S.players.map((q) => {
+    const home = q.tokens.filter((t) => t === HOME).length;
+    const rank = q.rank ? `<span class="rank">${['', '1st', '2nd', '3rd', '4th'][q.rank]}</span>` : `<div class="pips">${q.tokens.map((t) => `<i class="${t === HOME ? 'home' : ''}"></i>`).join('')}</div>`;
+    return `<div class="pl ${q === p && S.phase !== 'over' ? 'now' : ''}" style="--pc:${COLORS[q.color].c}">
+      ${pawnSVG(q.color)}<div class="who">${esc(q.name)} <small>${q.human ? 'Player' : 'Computer'}</small>${q.human ? `<button class="rename" data-act="rename" data-pid="${q.id}" aria-label="Rename ${esc(q.name)}">Rename</button>` : ''}</div>
+      ${rank}<div class="note" style="grid-column:2/-1">${home} of 4 pawns home</div></div>`;
+  }).join('');
+  $('log').innerHTML = S.log.slice(0, 40).map((m) => `<div>${esc(m)}</div>`).join('');
+  document.querySelectorAll('.yard').forEach((y) => y.classList.toggle('now', S.phase !== 'over' && y.dataset.color === p.color));
+  placeDie();
+  layoutTokens();
+}
+
+// ================= RULES =================
+function movable(p, v) {
+  const out = [];
+  p.tokens.forEach((prog, ti) => {
+    if (prog === HOME) return;
+    if (prog < 0) { if (v === 6) out.push(ti); return; }
+    if (prog + v <= HOME) out.push(ti);
+  });
+  return out;
+}
+
+function rivalsAt(p, idx) {
+  const hits = [];
+  for (const o of S.players) if (o !== p) o.tokens.forEach((q, j) => { if (q >= 0 && q <= LAST_TRACK && trackIdx(o.color, q) === idx) hits.push([o, j]); });
+  return hits;
+}
+function threatened(p, idx) {
+  if (SAFE.has(idx)) return false;
+  for (const o of S.players) if (o !== p && !o.finished) for (const q of o.tokens) {
+    if (q < 0 || q > LAST_TRACK) continue;
+    const d = (idx - trackIdx(o.color, q) + 52) % 52;
+    if (d >= 1 && d <= 6 && q + d <= LAST_TRACK) return true;
+  }
+  return false;
+}
+
+// Computer's choice: capture, get home, leave the yard, stay safe, make progress.
+function aiPick(p, opts, v) {
+  let best = opts[0], bestScore = -Infinity;
+  for (const ti of opts) {
+    const from = p.tokens[ti], to = from < 0 ? 0 : from + v;
+    let s = to * 0.4 + Math.random() * 3;
+    if (from < 0) s += 60;
+    if (to === HOME) s += 90;
+    else if (to > LAST_TRACK) s += 30;
+    else {
+      const idx = trackIdx(p.color, to), hits = rivalsAt(p, idx);
+      if (hits.length && !SAFE.has(idx)) s += 120 + hits.reduce((a, [o, j]) => a + o.tokens[j], 0) * 0.6;
+      if (SAFE.has(idx)) s += 25;
+      if (threatened(p, idx)) s -= 50;
+    }
+    if (from >= 0 && from <= LAST_TRACK && threatened(p, trackIdx(p.color, from))) s += 35;
+    if (s > bestScore) { bestScore = s; best = ti; }
+  }
+  return best;
+}
+
+// ================= TURN FLOW =================
+function humanRoll() { if (S && S.phase === 'roll' && curP().human && !S.busy) run(doRoll); }
+
+async function doRoll() {
+  if (S.phase !== 'roll' || S.busy) return;
+  S.busy = true; S.phase = 'rolling';
+  const p = curP(), v = 1 + Math.floor(Math.random() * 6);
+  S.dice = v; setDie(v, true); rattle(); renderPanel();
+  await sleep(850);
+  log(`${p.name} rolls a ${v}.`);
+  if (v === 6) S.sixes++; else S.sixes = 0;
+  if (S.sixes === 3) { log(`Three 6s in a row! ${p.name}'s turn is over.`); renderPanel(); await sleep(700); return nextTurn(); }
+  const opts = movable(p, v);
+  if (!opts.length) { log(`${p.name} can't move.`); renderPanel(); await sleep(800); return nextTurn(); }
+  const same = opts.every((ti) => p.tokens[ti] === p.tokens[opts[0]]);
+  if (opts.length === 1 || same) { renderPanel(); await sleep(350); return moveToken(p, opts[0], v); }
+  if (!p.human) { renderPanel(); await sleep(450); return moveToken(p, aiPick(p, opts, v), v); }
+  S.phase = 'pick'; S.movable = opts; S.busy = false;
+  renderPanel();
+}
+
+async function moveToken(p, ti, v) {
+  S.phase = 'moving'; S.busy = true; S.movable = [];
+  renderPanel();
+  if (p.tokens[ti] < 0) { p.tokens[ti] = 0; log(`${p.name} brings a pawn out.`); tick(); layoutTokens(); await sleep(300); }
+  else for (let k = 0; k < v; k++) {
+    p.tokens[ti]++; layoutTokens(); tick();
+    const el = document.querySelector(`.tk[data-pid="${p.id}"][data-ti="${ti}"]`);
+    if (el && SPEED > 0) el.animate([{ transform: 'translate(-50%,-72%)' }, { transform: 'translate(-50%,-115%) scale(1.15)' }, { transform: 'translate(-50%,-72%)' }], { duration: 150 });
+    await sleep(170);
+  }
+  let extra = v === 6;
+  const prog = p.tokens[ti], [y, x] = pointOf(p.color, prog, ti);
+  if (prog === HOME) {
+    extra = true; chime(); fxAt(y, x, 'Home!', p.color, true);
+    log(`${p.name} gets a pawn home!`);
+    if (p.tokens.every((t) => t === HOME)) {
+      p.finished = true; p.rank = ++S.ranked;
+      log(`${p.name} finishes in place ${p.rank}!`);
+      if (playing().length <= 1) { const last = playing()[0]; if (last) { last.finished = true; last.rank = ++S.ranked; } return gameOver(); }
+      S.busy = false; return nextTurn();
+    }
+  } else if (prog <= LAST_TRACK) {
+    const idx = trackIdx(p.color, prog);
+    const hits = SAFE.has(idx) ? [] : rivalsAt(p, idx);
+    if (hits.length) {
+      thud(); fxAt(y, x, 'Captured!', p.color, true);
+      for (const [o, j] of hits) {
+        o.tokens[j] = -1;
+        const el = document.querySelector(`.tk[data-pid="${o.id}"][data-ti="${j}"]`);
+        if (el) { el.classList.add('fly'); setTimeout(() => el.classList.remove('fly'), 800); }
+        log(`${p.name} captures ${o.name}'s pawn!`);
+      }
+      extra = true; layoutTokens(); await sleep(700);
+    }
+  }
+  S.busy = false;
+  if (extra) { S.phase = 'roll'; log(`${p.name} gets another turn.`); renderPanel(); if (!p.human) run(aiTurn); }
+  else nextTurn();
+}
+
+function nextTurn() {
+  if (S.phase === 'over') return;
+  S.sixes = 0; S.busy = false; S.movable = [];
+  do { S.cur = (S.cur + 1) % S.players.length; } while (curP().finished);
+  S.phase = 'roll';
+  renderPanel();
+  if (!curP().human) run(aiTurn);
+}
+
+async function aiTurn() { await sleep(550); if (S.phase === 'roll' && !curP().human) await doRoll(); }
+
+function pick(ti) {
+  if (S.phase !== 'pick' || !S.movable.includes(ti)) return;
+  run(() => moveToken(curP(), ti, S.dice));
+}
+
+// ================= GAME OVER =================
+function gameOver(early) {
+  S.phase = 'over'; S.busy = false;
+  if (early) {
+    const progress = (p) => p.tokens.reduce((a, t) => a + (t < 0 ? 0 : t), 0);
+    const rest = S.players.filter((p) => !p.rank).sort((a, b) => progress(b) - progress(a));
+    rest.forEach((p) => { p.rank = ++S.ranked; });
+  }
+  const ranked = [...S.players].sort((a, b) => a.rank - b.rank), w = ranked[0];
+  log(`${w.name} wins the game!`);
+  renderPanel(); chime(); confetti();
+  openModal(`<div class="hd" style="--hc:${COLORS[w.color].c}">${esc(w.name)} wins!<small>${early ? 'Ranked by how far each player got' : 'All four pawns home first'}</small></div>
+    <div class="bd"><div class="ranks">${ranked.map((p) => `<div><span>${['', '1st', '2nd', '3rd', '4th'][p.rank]} · ${esc(p.name)}</span><span>${p.tokens.filter((t) => t === HOME).length}/4 home</span></div>`).join('')}</div>
+    <button class="btn-main" data-act="setup">Play again</button></div>`);
+}
+function confetti() {
+  if (SPEED === 0 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const c = document.createElement('canvas');
+  c.width = innerWidth; c.height = innerHeight; c.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:90';
+  document.body.appendChild(c);
+  const ctx = c.getContext('2d'), cols = Object.values(COLORS).map((k) => k.c).concat('#ffffff');
+  const parts = [...Array(200)].map(() => ({ x: Math.random() * c.width, y: -20 - Math.random() * c.height * .6, vx: (Math.random() - .5) * 3,
+    vy: 2 + Math.random() * 3, r: Math.random() * 6.28, vr: (Math.random() - .5) * .3, w: 6 + Math.random() * 6, h: 9 + Math.random() * 8, c: cols[Math.random() * cols.length | 0] }));
+  const t0 = performance.now();
+  const frame = (t) => {
+    ctx.clearRect(0, 0, c.width, c.height);
+    for (const p of parts) { p.x += p.vx + Math.sin((t + p.r * 400) / 300); p.y += p.vy; p.r += p.vr;
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r); ctx.fillStyle = p.c; ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h); ctx.restore(); }
+    if (t - t0 < 5000) requestAnimationFrame(frame); else c.remove();
+  };
+  requestAnimationFrame(frame);
+}
+
+// ================= SETUP =================
+const CPU_NAMES = { red: 'Ruby', green: 'Gus', yellow: 'Sunny', blue: 'Bo' };
+let setupCount = 4;
+let setup = { red: { human: true, name: 'Player 1' }, green: { human: false }, yellow: { human: false }, blue: { human: false } };
+
+function showSetup() {
+  const seats = SEATS[setupCount];
+  const rows = seats.map((color, k) => {
+    const sp = setup[color];
+    return `<div class="setrow">${pawnSVG(color)}
+      ${sp.human ? `<input id="pn-${color}" value="${esc(sp.name || `Player ${k + 1}`)}" maxlength="14" placeholder="Type a name" aria-label="${COLORS[color].name} player name">`
+        : `<div class="cpuname">${CPU_NAMES[color]} <small>· computer</small></div>`}
+      <select id="pt-${color}" aria-label="${COLORS[color].name} player type"><option value="h" ${sp.human ? 'selected' : ''}>Person</option><option value="c" ${sp.human ? '' : 'selected'}>Computer</option></select></div>`;
+  }).join('');
+  openModal(`<div class="hd" style="--hc:#3a2412">Ludo<small>Race all four pawns home before everyone else</small></div>
+    <div class="bd">
+      <label>Number of players <select id="pcount">${[2, 3, 4].map((n) => `<option ${n === setupCount ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+      ${rows}
+      <p class="note">Type a name for each person playing. Roll a 6 to bring a pawn out. Land on a rival to send them back. Stars and coloured start squares are safe. A 6, a capture or getting a pawn home gives you another turn.</p>
+      <button class="btn-main" data-act="start">Start game</button>
+    </div>`);
+  $('pcount').onchange = (e) => { saveSetup(); setupCount = +e.target.value; showSetup(); };
+  seats.forEach((color, k) => {
+    $('pt-' + color).onchange = (e) => {
+      saveSetup();
+      const human = e.target.value === 'h';
+      setup[color] = { human, name: human ? `Player ${k + 1}` : '' };
+      showSetup();
+      if (human) { $('pn-' + color).focus(); $('pn-' + color).select(); }
+    };
+  });
+  const first = document.querySelector('.setrow input'); if (first) { first.focus(); first.select(); }
+}
+function saveSetup() {
+  SEATS[setupCount].forEach((color, k) => {
+    const t = $('pt-' + color), n = $('pn-' + color);
+    if (!t) return;
+    const human = t.value === 'h';
+    setup[color] = { human, name: human ? ((n && n.value.trim()) || `Player ${k + 1}`) : '' };
+  });
+}
+function startGame(players) {
+  if (!players) {
+    saveSetup();
+    players = SEATS[setupCount].map((color) => ({ color, human: setup[color].human, name: setup[color].human ? setup[color].name : CPU_NAMES[color] }));
+  }
+  closeModal();
+  const gen = S ? S.gen + 1 : 1;
+  S = { gen, cur: 0, phase: 'roll', busy: false, dice: 6, sixes: 0, movable: [], ranked: 0, log: [],
+    players: players.map((pl, i) => ({ id: i, color: pl.color, name: pl.name, human: pl.human, tokens: [-1, -1, -1, -1], finished: false, rank: 0 })) };
+  log(`${curP().name} goes first.`);
+  log('Welcome to Ludo! Roll a 6 to bring a pawn out.');
+  drawBoard(); renderPanel();
+  if (!curP().human) run(aiTurn);
+}
+
+// ================= MODALS & EVENTS =================
+function openModal(html) { $('modalBox').innerHTML = html; $('modal').classList.add('show'); }
+function closeModal() { $('modal').classList.remove('show'); }
+function showRename(pid) {
+  const p = S.players[pid];
+  openModal(`<div class="hd" style="--hc:${COLORS[p.color].c}">Rename player</div><div class="bd">
+    <input id="renameInput" value="${esc(p.name)}" maxlength="14" aria-label="New name">
+    <button class="btn-main" data-act="saveName" data-pid="${pid}">Save name</button><button class="btn-alt" data-act="close">Cancel</button></div>`);
+  const inp = $('renameInput'); inp.focus(); inp.select();
+  inp.onkeydown = (e) => { if (e.key === 'Enter') saveName(pid); };
+}
+function saveName(pid) {
+  const p = S.players[pid], v = $('renameInput').value.trim().slice(0, 14);
+  if (v && v !== p.name) { log(`${p.name} is now called ${v}.`); p.name = v; const lbl = document.querySelector(`.yard[data-color="${p.color}"] .lbl`); if (lbl) lbl.textContent = v; }
+  closeModal(); renderPanel();
+}
+
+document.addEventListener('click', (e) => {
+  const tk = e.target.closest('.tk.can');
+  if (tk) { ensureAudio(); return pick(+tk.dataset.ti); }
+  const btn = e.target.closest('[data-act]'); if (!btn) return;
+  ensureAudio();
+  switch (btn.dataset.act) {
+    case 'start': return startGame();
+    case 'setup': closeModal(); return showSetup();
+    case 'close': return closeModal();
+    case 'rename': return showRename(+btn.dataset.pid);
+    case 'saveName': return saveName(+btn.dataset.pid);
+    case 'confirmEnd': closeModal(); return gameOver(true);
+  }
+});
+document.addEventListener('keydown', (e) => {
+  if (e.code === 'Space' && !$('modal').classList.contains('show') && e.target.tagName !== 'INPUT' && e.target.tagName !== 'BUTTON') { e.preventDefault(); ensureAudio(); humanRoll(); }
+});
+$('modal').addEventListener('click', (e) => { if (e.target === $('modal') && S && S.phase !== 'setup') closeModal(); });
+$('rollBtn').onclick = () => { ensureAudio(); humanRoll(); };
+$('newBtn').onclick = () => { S.gen++; S.phase = 'setup'; showSetup(); };
+$('endBtn').onclick = () => {
+  if (S.phase === 'over') return;
+  openModal(`<div class="hd">End the game?<small>Players are ranked by how far their pawns got</small></div><div class="bd">
+    <button class="btn-main" data-act="confirmEnd">Yes, end and show results</button><button class="btn-alt" data-act="close">Keep playing</button></div>`);
+};
+$('fastBtn').onclick = () => { SPEED = SPEED === 1 ? 0.4 : 1; $('fastBtn').textContent = SPEED === 1 ? 'Fast mode' : 'Normal speed'; };
+$('soundBtn').onclick = () => { ensureAudio(); soundOn = !soundOn; $('soundBtn').textContent = 'Sound: ' + (soundOn ? 'on' : 'off'); };
+
+// Testing hook: lets an automated test run all-computer games quickly.
+window.__ludo = { get S() { return S; }, setSpeed: (v) => { SPEED = v; }, start: (players) => startGame(players) };
+
+// Show an empty board behind the setup window.
+S = { gen: 0, cur: 0, phase: 'setup', busy: true, dice: 6, sixes: 0, movable: [], ranked: 0, log: [],
+  players: SEATS[4].map((color, i) => ({ id: i, color, name: '', human: false, tokens: [-1, -1, -1, -1], finished: false, rank: 0 })) };
+drawBoard();
+showSetup();
+}
+</script>
+</body>
+</html>
